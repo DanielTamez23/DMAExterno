@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>DMA Externo - Historial</title>
+
+    <!-- Bootstrap (CDN) -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+
+    <!-- Bootstrap Icons -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
+
+    <!-- CSS idéntico al historial principal -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles_externo.css') }}">
+
+    <!-- Animate.css -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css">
+
+    <style>
+        .filtro-columna-select {
+            font-size: 0.78rem;
+            border: 1px solid #c7d2e6;
+            transition: all 0.2s ease;
+        }
+        .filtro-columna-select.activo {
+            border-color: #0d6efd;
+            background-color: #e7f1ff;
+            color: #0b3d91;
+            box-shadow: 0 0 0 0.15rem rgba(13,110,253,0.2);
+            font-weight: 600;
+        }
+        .filtro-linea-select { max-width: 88px; min-width: 80px; }
+        .status-light.can-validate:hover { transform: scale(1.25); cursor: pointer; }
+
+        /* ===== MOBILE ===== */
+        @media (max-width: 768px) {
+            .container { padding: 12px !important; margin: 8px auto !important; border-radius: 12px !important; }
+            h2 { font-size: 1.2rem !important; }
+            .navbar-brand { font-size: 0.95rem !important; }
+            .nav-link { font-size: 0.85rem !important; padding: 4px 8px !important; }
+            /* Tabla scrollable horizontal */
+            .tabla-historial-wrapper { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+            table.tabla-historial { font-size: 12px; min-width: 600px; }
+            table.tabla-historial td, table.tabla-historial th { padding: 8px 5px !important; }
+            .col-type .badge { font-size: 10px !important; }
+            .btn-check-mark, .btn-uncheck-mark { font-size: 12px !important; padding: 5px 8px !important; }
+            /* Botones validar más grandes en móvil */
+            .col-validacion .btn { min-width: 80px; font-size: 13px; padding: 6px 10px; }
+            /* Footer más compacto */
+            .footer-proyecto { font-size: 11px; padding: 8px; }
+            /* Panel flotante más pequeño y bajo */
+            .floating-actions { top: auto !important; bottom: 16px !important; right: 16px !important; flex-direction: row !important; }
+            /* Paginación */
+            #btnVerMas { width: 100%; font-size: 1rem; padding: 12px; }
+        }
+    </style>
+</head>
+<body class="custom-bg">
+
+<!-- Fondo con marquesina -->
+<div class="background-marquee">
+    <span>Compras</span>
+    <span>Compras</span>
+    <span>Compras</span>
+    <span>Compras</span>
+</div>
+
+<!-- Barra de navegación -->
+<nav class="navbar navbar-expand-lg navbar-light bg-light">
+  <div class="container-fluid">
+    <a class="navbar-brand d-flex align-items-center" href="#">
+      DMA Externo &mdash; Historial Scrap
+    </a>
+    <div class="collapse navbar-collapse">
+      <ul class="navbar-nav ms-auto">
+        <li class="nav-item">
+          <span class="nav-link">{{ usuario.departamento }} ({{ usuario.username }})</span>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link" href="{{ url_for('logout') }}">Cerrar sesión</a>
+        </li>
+      </ul>
+    </div>
+  </div>
+</nav>
+
+<!-- Variables globales para JS (directo en script para evitar problemas con comillas en data-attrs) -->
+<script>
+    window.camposPermitidos   = {{ campos_permitidos | tojson }};
+    window.centrosPermitidos  = {{ centros_permitidos | tojson }};
+    window.departamentoUsuario = {{ usuario.departamento | tojson }};
+    console.log("Campos permitidos:", window.camposPermitidos);
+    console.log("Centros permitidos:", window.centrosPermitidos);
+</script>
+
+<!-- Panel flotante de acciones -->
+<div class="floating-actions" aria-label="Acciones">
+    <button onclick="toggleValidar()" class="btn btn-icon-minimal" id="btnToggleValidar" title="Mostrar panel de validación">✔️</button>
+</div>
+
+<!-- Contenido principal -->
+<div class="container mt-4">
+    <div class="header-section d-flex justify-content-between align-items-center mb-3">
+        <div>
+            <h2 class="mb-0">Historial de Boletas</h2>
+            <small class="text-muted">Departamento: <span style="font-weight:bold;color:#152C73;">{{ usuario.departamento }}</span></small>
+        </div>
+    </div>
+
+    <!-- Tabla -->
+    <div class="tabla-historial-wrapper">
+    <table class="table table-hover tabla-historial">
+        <thead>
+            <tr>
+                <th class="col-validacion" style="width:130px;text-align:center;">✔️ Validar</th>
+                <th class="col-status" style="text-align:center;cursor:pointer;padding:12px 8px;" title="Estado de validaciones">
+                    <div style="display:flex;justify-content:center;align-items:center;gap:6px;">
+                        <span style="writing-mode:vertical-rl;transform:rotate(180deg);font-size:0.8em;font-weight:600;">Calidad</span>
+                        <span style="writing-mode:vertical-rl;transform:rotate(180deg);font-size:0.8em;font-weight:600;">Depto</span>
+                        <span style="writing-mode:vertical-rl;transform:rotate(180deg);font-size:0.8em;font-weight:600;">Recogido</span>
+                        <span style="writing-mode:vertical-rl;transform:rotate(180deg);font-size:0.8em;font-weight:600;">Pedido</span>
+                        <span style="writing-mode:vertical-rl;transform:rotate(180deg);font-size:0.8em;font-weight:600;">Recibido</span>
+                    </div>
+                </th>
+                <th class="col-id">ID</th>
+                <th class="col-type">Tipo</th>
+                <th class="col-fecha">Fecha</th>
+                <th>Creado</th>
+                <th class="col-linea">Línea</th>
+                <th class="col-turno">Turno</th>
+                <th class="col-centro">Centro Costos</th>
+                <th>Operador</th>
+                <th class="col-po">PO</th>
+            </tr>
+        </thead>
+        <tbody id="cuerpoHistorial"></tbody>
+    </table>
+    </div><!-- /tabla-historial-wrapper -->
+
+    <!-- Paginación -->
+    <div style="display:flex;justify-content:center;gap:10px;margin-top:20px;padding:20px;">
+        <button id="btnVerMas" class="btn btn-primary" onclick="cargarMas()" style="display:none;">⬇️ Ver más registros</button>
+        <div id="mensajeNoMas" style="display:none;text-align:center;color:#999;font-size:0.9em;">
+            <p>Todos los registros han sido cargados</p>
+        </div>
+        <div id="mensajeCargando" style="display:none;text-align:center;color:#152C73;font-size:0.9em;">
+            <span class="spinner-border spinner-border-sm me-2"></span> Cargando...
+        </div>
+    </div>
+</div>
+
+<!-- Footer -->
+<footer class="footer-proyecto text-center mt-auto">
+    DMA Externo &mdash; Solo lectura y validación. {{ usuario.departamento }}
+</footer>
+
+<!-- Bootstrap JS (CDN) -->
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+<!-- SweetAlert2 -->
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+
+<script>
+// ======== ESTADO =========
+let offset = 0;
+const LIMIT = 25;
+let cargando = false;
+let hayMas = true;
+
+// ======== HELPERS DE COLOR =========
+function dotStyle(campo, boleta) {
+    const v = boleta[campo];
+    if (campo === 'val_com') {
+        if (v == 2) return 'background-color:#48bb78;box-shadow:0 0 6px rgba(72,187,120,0.4);';
+        if (v == 1) return 'background-color:#f59e0b;box-shadow:0 0 6px rgba(245,158,11,0.4);';
+        return 'background-color:#d1d5db;';
+    }
+    if (campo === 'val_dep') {
+        if (v == 1) return 'background-color:#3b82f6;box-shadow:0 0 6px rgba(59,130,246,0.4);';
+        return 'background-color:#d1d5db;';
+    }
+    if (campo === 'val_iml') {
+        if (v == 1) return 'background-color:#000000;box-shadow:0 0 6px rgba(0,0,0,0.4);';
+        return 'background-color:#d1d5db;';
+    }
+    if (campo === 'val_llega') {
+        if (v == 1) {
+            return boleta.pedido_completo
+                ? 'background-color:#8b5cf6;box-shadow:0 0 6px rgba(139,92,246,0.4);'
+                : 'background-color:#c4a6f7;box-shadow:0 0 4px rgba(196,166,247,0.3);';
+        }
+        return 'background-color:#d1d5db;';
+    }
+    if (campo === 'val_recibo') {
+        if (v == 1) {
+            return boleta.recibido_completo
+                ? 'background-color:#ec4899;box-shadow:0 0 6px rgba(236,72,153,0.4);'
+                : 'background-color:#f472b6;box-shadow:0 0 4px rgba(244,114,182,0.3);';
+        }
+        return 'background-color:#d1d5db;';
+    }
+    if (campo === 'val_skips') {
+        if (v == 1) return 'background-color:#f59e0b;box-shadow:0 0 6px rgba(245,158,11,0.4);';
+        return 'background-color:#d1d5db;';
+    }
+    return 'background-color:#d1d5db;';
+}
+
+function nextVal(campo, currentVal) {
+    if (campo === 'val_com') return (currentVal == 2) ? 0 : 2;
+    return (currentVal == 1) ? 0 : 1;
+}
+
+function puedeValidarCampo(boleta, campo) {
+    if (!window.camposPermitidos.includes(campo)) return false;
+    if (window.centrosPermitidos === null) return true;
+    return window.centrosPermitidos.map(String).includes(String(boleta.centro_costos));
+}
+
+// ======== CONSTRUCCIÓN DE DOT =========
+function buildDot(boleta, campo, title) {
+    const style = dotStyle(campo, boleta);
+    const canVal = puedeValidarCampo(boleta, campo);
+    const nuevoVal = nextVal(campo, boleta[campo]);
+    const extraClass = canVal ? ' can-validate' : '';
+    const onclick = canVal ? `onclick="validarCampo(${boleta.id}, '${campo}', ${nuevoVal})"` : '';
+    return `<span class="status-light${extraClass}" title="${title}" style="${style}" ${onclick} data-bid="${boleta.id}" data-campo="${campo}"></span>`;
+}
+
+// ======== FILA HTML =========
+function rowHtml(boleta) {
+    const tiposConDep = ['Scrap - Daño en Proceso', 'Scrap - Daño de Proveedor'];
+    const esDaño = tiposConDep.includes(boleta.tipo_scrap);
+    const esDañoProc = boleta.tipo_scrap === 'Scrap - Daño en Proceso';
+    const esSkip = boleta.tipo_scrap === 'Saldos / Skip';
+
+    // --- Status dots ---
+    const dotCom  = buildDot(boleta, 'val_com', 'Val Calidad');
+    const dotDep  = esDaño
+        ? buildDot(boleta, 'val_dep', 'Val Depto')
+        : '<span class="status-light" style="visibility:hidden;"></span>';
+    const dotIml  = esDañoProc
+        ? buildDot(boleta, 'val_iml', 'Recogido')
+        : '<span class="status-light" style="visibility:hidden;"></span>';
+
+    let dotPedido = '<span class="status-light" style="visibility:hidden;"></span>';
+    if (boleta.mostrar_pedido_recibido && !esSkip) {
+        dotPedido = buildDot(boleta, 'val_llega', 'Pedido');
+    }
+
+    let dotRecibido = '<span class="status-light" style="visibility:hidden;"></span>';
+    if (boleta.mostrar_pedido_recibido) {
+        dotRecibido = esSkip
+            ? buildDot(boleta, 'val_skips', 'Recibido IML')
+            : buildDot(boleta, 'val_recibo', 'Recibido');
+    }
+
+    const statusDots = `
+        <div class="validation-container" style="display:flex;gap:6px;align-items:center;justify-content:center;">
+            <div class="validation-item">${dotCom}</div>
+            <div class="validation-item">${dotDep}</div>
+            <div class="validation-item">${dotIml}</div>
+            <div class="validation-item">${dotPedido}</div>
+            <div class="validation-item">${dotRecibido}</div>
+        </div>`;
+
+    const tipoBadge = `<span class="badge bg-secondary">${esc(boleta.tipo_scrap || 'N/A')}</span>`;
+    const creado = `<span class="text-creado" title="${esc(boleta.created_at || '')}">${esc(boleta.created_at || '')}</span>`;
+    const operador = `<span class="text-operador" title="${esc(boleta.nombre_operador || '')}">${esc(boleta.nombre_operador || '')}</span>`;
+
+    // Detalles colapsables
+    const detallesHtml = detallesPanelHtml(boleta);
+
+    return `
+    <tr data-tipo="${esc(boleta.tipo_scrap)}" data-boleta-id="${boleta.id}" data-centro="${esc(String(boleta.centro_costos||''))}" class="row-boleta">
+        <td class="col-validacion" style="text-align:center;padding:8px;" id="val-cell-${boleta.id}">${validacionCellHtml(boleta)}</td>
+        <td class="col-status" style="text-align:center;padding:8px;">${statusDots}</td>
+        <td class="col-id">
+            <a href="#" class="boleta-link" data-bs-toggle="collapse" data-bs-target="#det${boleta.id}">${boleta.id}</a>
+        </td>
+        <td class="col-type">${tipoBadge}</td>
+        <td class="col-fecha"><span class="text-muted small">${esc(boleta.fecha||'')}</span></td>
+        <td class="col-creado">${creado}</td>
+        <td class="col-linea">${esc(boleta.linea||'')}</td>
+        <td class="col-turno"><span class="badge bg-light text-dark">${esc(String(boleta.turno||''))}</span></td>
+        <td class="col-centro"><span class="small">${esc(String(boleta.centro_costos||''))}</span></td>
+        <td class="col-operador">${operador}</td>
+        <td class="col-po"><code>${esc(boleta.po||'')}</code></td>
+    </tr>
+    <tr class="collapse row-details" id="det${boleta.id}">
+        <td colspan="11">${detallesHtml}</td>
+    </tr>`;
+}
+
+function detallesPanelHtml(boleta) {
+    let html = '<div class="details-panel">';
+
+    if (boleta.orden_compra_pedido) {
+        html += `<div class="detail-section"><strong>Orden de compra principal:</strong> <code>${esc(boleta.orden_compra_pedido)}</code></div>`;
+    }
+
+    if (boleta.detalles && boleta.detalles.length) {
+        html += `<div class="detail-section"><h6>Detalles</h6>
+        <table class="table table-sm detail-table"><thead><tr>
+            <th>Parte</th><th>Descripción</th><th>Qty</th><th>UM</th><th>Orden compra</th><th>Defecto</th><th>Estación</th><th>Proveedor</th>
+        </tr></thead><tbody>`;
+        boleta.detalles.forEach(d => {
+            html += `<tr>
+                <td><code>${esc(d.numero_parte||'')}</code></td>
+                <td>${esc(d.descripcion_parte||'')}</td>
+                <td class="text-end">${esc(String(d.cantidad||''))}</td>
+                <td>${esc(d.um||'')}</td>
+                <td>${d.orden_compra_detalle ? `<code>${esc(d.orden_compra_detalle)}</code>` : '<span class="text-muted">-</span>'}</td>
+                <td><span class="badge bg-warning text-dark">${esc(d.codigo_defecto||'')}</span></td>
+                <td>${esc(d.mpg_estacion||'')}</td>
+                <td>${esc(d.proveedor_danio||'-')}</td>
+            </tr>`;
+        });
+        html += '</tbody></table></div>';
+    } else {
+        html += '<div class="detail-section text-muted">Sin detalles disponibles.</div>';
+    }
+
+    html += '</div>';
+    return html;
+}
+
+function esc(str) {
+    return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// ======== CELDA DE VALIDACIÓN EXPLÍCITA =========
+function validacionCellHtml(boleta) {
+    const tiposConDep = ['Scrap - Daño en Proceso', 'Scrap - Daño de Proveedor'];
+    const btns = [];
+    window.camposPermitidos.forEach(campo => {
+        if (!puedeValidarCampo(boleta, campo)) return;
+        // Para val_dep solo mostrar si el tipo aplica
+        if (campo === 'val_dep' && !tiposConDep.includes(boleta.tipo_scrap)) return;
+        const v = boleta[campo];
+        const nuevoVal = nextVal(campo, v);
+        const label = { val_com:'Calidad', val_dep:'Depto', val_iml:'Recogido',
+                        val_llega:'Pedido', val_recibo:'Recibido', val_skips:'Recibido IML' }[campo] || campo;
+        const yaVal = (v == 1 || v == 2);
+        if (!yaVal) {
+            btns.push(`<button class="btn btn-sm btn-check-mark" onclick="validarCampo(${boleta.id}, '${campo}', ${nuevoVal})" title="Validar ${label}">✔ ${label}</button>`);
+        } else {
+            btns.push(`<button class="btn btn-sm btn-uncheck-mark" onclick="validarCampo(${boleta.id}, '${campo}', ${nuevoVal})" title="Quitar validación ${label}">↩ ${label}</button>`);
+        }
+    });
+    if (btns.length === 0) return '<span class="text-muted small" style="font-size:0.75rem;">—</span>';
+    return `<div style="display:flex;flex-direction:column;gap:4px;">${btns.join('')}</div>`;
+}
+
+// ======== TOGGLE VALIDAR =========
+let validarActivo = false;
+function toggleValidar() {
+    validarActivo = !validarActivo;
+    document.querySelectorAll('.col-validacion').forEach(el => {
+        el.classList.toggle('visible', validarActivo);
+    });
+    const btn = document.getElementById('btnToggleValidar');
+    btn.style.background = validarActivo ? '#152C73' : '';
+    btn.style.color = validarActivo ? 'white' : '';
+    btn.title = validarActivo ? 'Ocultar panel de validación' : 'Mostrar panel de validación';
+}
+
+// ======== CARGA DE BOLETAS =========
+async function cargarBoletas(reset = false) {
+    if (cargando) return;
+    if (!hayMas && !reset) return;
+
+    if (reset) {
+        offset = 0;
+        hayMas = true;
+        document.getElementById('cuerpoHistorial').innerHTML = '';
+    }
+
+    cargando = true;
+    document.getElementById('mensajeCargando').style.display = 'block';
+    document.getElementById('btnVerMas').style.display = 'none';
+
+    const params = new URLSearchParams({ offset, limit: LIMIT });
+
+    try {
+        const res = await fetch(`/api/boletas?${params.toString()}`);
+        const data = await res.json();
+
+        if (!data.success) {
+            Swal.fire({ icon: 'error', title: 'Error', text: data.message || 'Error al cargar boletas' });
+            return;
+        }
+
+        const boletas = data.boletas || [];
+        if (boletas.length === 0 && offset === 0) {
+            document.getElementById('cuerpoHistorial').innerHTML =
+                '<tr><td colspan="10" class="text-center text-muted py-4">No se encontraron boletas.</td></tr>';
+        } else {
+            document.getElementById('cuerpoHistorial').insertAdjacentHTML('beforeend', boletas.map(rowHtml).join(''));
+        }
+
+        offset += boletas.length;
+        hayMas = data.hay_mas === true || boletas.length === LIMIT;
+
+        document.getElementById('btnVerMas').style.display = hayMas ? 'inline-block' : 'none';
+        document.getElementById('mensajeNoMas').style.display = (!hayMas && offset > 0) ? 'block' : 'none';
+
+    } catch (e) {
+        Swal.fire({ icon: 'error', title: 'Error de red', text: e.message });
+    } finally {
+        cargando = false;
+        document.getElementById('mensajeCargando').style.display = 'none';
+    }
+}
+
+function cargarMas() { cargarBoletas(false); }
+
+// ======== VALIDACIÓN =========
+async function validarCampo(boletaId, campo, nuevoVal) {
+    const label = {
+        val_com:   'Calidad',
+        val_dep:   'Departamento',
+        val_iml:   'Recogido',
+        val_llega: 'Pedido',
+        val_recibo:'Recibido',
+        val_skips: 'Recibido IML',
+    }[campo] || campo;
+
+    const accion = nuevoVal === 0 ? 'desmarcar' : 'marcar';
+    const { isConfirmed } = await Swal.fire({
+        title: `${accion === 'marcar' ? '✔️' : '↩️'} ${label}`,
+        text: `¿Quieres ${accion} la validación de ${label} para la boleta #${boletaId}?`,
+        icon: 'question',
+        showCancelButton: true,
+        confirmButtonColor: '#152C73',
+        cancelButtonColor: '#6c757d',
+        confirmButtonText: accion === 'marcar' ? 'Sí, marcar' : 'Sí, desmarcar',
+        cancelButtonText: 'Cancelar',
+    });
+
+    if (!isConfirmed) return;
+
+    try {
+        const res = await fetch(`/api/boleta/${boletaId}/validar`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ campo, valor: nuevoVal }),
+        });
+        const data = await res.json();
+        if (!data.success) {
+            Swal.fire({ icon: 'error', title: 'Error', text: data.message || 'No se pudo validar' });
+            return;
+        }
+        // Actualizar los dots de esa boleta recargando solo esa fila
+        await actualizarFilaBoleta(boletaId);
+        Swal.fire({ icon: 'success', title: '¡Listo!', text: `${label} actualizado correctamente.`, timer: 1500, showConfirmButton: false });
+    } catch (e) {
+        Swal.fire({ icon: 'error', title: 'Error de red', text: e.message });
+    }
+}
+
+async function actualizarFilaBoleta(boletaId) {
+    try {
+        const res = await fetch(`/api/diagnostico_boleta/${boletaId}`);
+        const data = await res.json();
+        if (!data.success) return;
+        const boleta = data.boleta;
+        // Actualizar dots
+        const campos = ['val_com','val_dep','val_iml','val_llega','val_recibo','val_skips'];
+        campos.forEach(campo => {
+            const dot = document.querySelector(`[data-bid="${boletaId}"][data-campo="${campo}"]`);
+            if (!dot) return;
+            dot.style.cssText = dotStyle(campo, boleta);
+            const canVal = puedeValidarCampo(boleta, campo);
+            const nuevoVal = nextVal(campo, boleta[campo]);
+            dot.classList.toggle('can-validate', canVal);
+            if (canVal) dot.setAttribute('onclick', `validarCampo(${boletaId}, '${campo}', ${nuevoVal})`);
+        });
+        // Actualizar celda de validación explícita
+        const cell = document.getElementById(`val-cell-${boletaId}`);
+        if (cell) cell.innerHTML = validacionCellHtml(boleta);
+    } catch (e) { /* silencioso */ }
+}
+
+// ======== INIT =========
+cargarBoletas(true);
+</script>
+</body>
+</html>
